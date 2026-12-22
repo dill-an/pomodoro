@@ -141,9 +141,10 @@ namespace PomoCat
                     seen++;
                     var info = child.Current;
                     if (info.ControlType == ControlType.Document) continue;
+                    // Firefox names its address bar, and calls it a combo box or a text field depending on the version.
+                    if (info.AutomationId == "urlbar-input" && child.TryGetCurrentPattern(ValuePattern.Pattern, out _)) return child;
                     if (info.ControlType == ControlType.Edit && child.TryGetCurrentPattern(ValuePattern.Pattern, out _))
                     {
-                        if (info.AutomationId == "urlbar-input") return child; // Firefox names it
                         first = first ?? child;
                         if (info.FrameworkId == "Chrome") return child;
                     }
