@@ -1,0 +1,39 @@
+name: Windows
+on:
+  push:
+    paths: ["windows/**", "cat_sprites/**", "Resources/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the logic
+        run: |
+          dotnet build windows/Tests/Tests.csproj -c Release --nologo
+          if ($LASTEXITCODE) { exit 1 }
+          build/windows-tests/PomoCatTests.exe
+      - name: Build the app
+        run: |
+          dotnet build windows/PomoCat.csproj -c Release --nologo
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item Resources/PressStart2P-OFL.txt build/windows/
+          Compress-Archive build/windows/PomoCat.exe, build/windows/PressStart2P-OFL.txt build/PomoCat-Windows.zip
+      - name: Try it on a real desktop
+        run: |
+          dotnet build windows/PomoCat.csproj -c Release --nologo -p:DefineConstants=POMO_DEBUG -p:OutputPath=../build/windows-demo/
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process build/windows-demo/PomoCat.exe build/shots -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Output "Timed out" }
+          Get-Content build/shots/log.txt
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PomoCat-Windows
+          path: |
+            build/PomoCat-Windows.zip
+            build/shots/*
