@@ -137,6 +137,13 @@ namespace PomoCat
             {
                 if (!File.Exists(exe)) { Log($"skipped {name}: not installed"); continue; }
                 Directory.CreateDirectory(temp + "-f");
+                // Firefox's welcome screen covers the address bar in a new profile.
+                File.WriteAllLines(Path.Combine(temp + "-f", "user.js"), new[]
+                {
+                    "user_pref(\"termsofuse.bypassNotification\", true);", "user_pref(\"browser.preonboarding.enabled\", false);",
+                    "user_pref(\"browser.aboutwelcome.enabled\", false);", "user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);",
+                    "user_pref(\"browser.shell.checkDefaultBrowser\", false);",
+                });
                 app.SetBlocking(false);
                 var process = Process.Start(new ProcessStartInfo(exe, args + "https://example.com/") { UseShellExecute = false });
                 var watch = Stopwatch.StartNew();

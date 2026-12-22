@@ -221,7 +221,7 @@ namespace PomoCat
             const int right = PanelWidth - Margins;
             var y = 42;
 
-            void Row(string name) => Add(new PixelLabel(k, name, Margins, y + 8, 168));
+            void Row(string name) => Add(new PixelLabel(k, name, Margins, y + 8, name.Length * 8));
             void Stepper(string name, Func<Lengths, int> get, Func<Lengths, int, Lengths> with)
             {
                 Row(name);
