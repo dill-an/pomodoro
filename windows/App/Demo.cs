@@ -44,6 +44,24 @@ namespace PomoCat
         private static void Skip(Anim anim) => app.Cat.Tell(c => { for (var i = 0; i < 2000000 && c.Anim != anim; i++) c.Tick(Math.Max(c.TimeToNextFrame, 0.001)); });
         private static Rectangle Around(int by) { var r = app.Cat.CatBounds; r.Inflate(by, by); return Rectangle.Intersect(r, Screen.PrimaryScreen.Bounds); }
 
+        /// What's in front and how its toolbar is laid out, for working out why an address bar wasn't found.
+        private static void Explain()
+        {
+            var front = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(front, out var pid);
+            Log($"in front: {Process.GetProcessById(pid).ProcessName}, \"{Native.Title(front)}\"");
+            var left = 150;
+            void Tree(System.Windows.Automation.AutomationElement e, int depth)
+            {
+                if (left-- <= 0 || depth > 12) return;
+                var i = e.Current;
+                Log($"tree {new string(' ', depth)}{i.ControlType.ProgrammaticName.Substring(12)} id={i.AutomationId} class={i.ClassName} framework={i.FrameworkId} focus={i.HasKeyboardFocus} offscreen={i.IsOffscreen} value={e.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out _)}");
+                var w = System.Windows.Automation.TreeWalker.ControlViewWalker;
+                for (var c = w.GetFirstChild(e); c != null; c = w.GetNextSibling(c)) Tree(c, depth + 1);
+            }
+            Task.Run(() => Tree(System.Windows.Automation.AutomationElement.FromHandle(front), 0)).Wait(20000);
+        }
+
         public static void Run(string output)
         {
             folder = Path.GetFullPath(output);
@@ -149,6 +167,7 @@ namespace PomoCat
                 var watch = Stopwatch.StartNew();
                 var angry = await Until(() => app.Cat.Brain.Anim == Anim.Angry, 45);
                 Check(angry, $"{name}: angry at a listed site after {watch.Elapsed.TotalSeconds:0.0} s, including the browser's start");
+                if (!angry) Explain();
                 await Task.Delay(1200);
                 Shot(name + "-angry");
                 Check(!app.Cover.Visible, $"{name}: not covered while Block Sites is off");
