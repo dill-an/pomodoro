@@ -6,7 +6,7 @@
     <LangVersion>8.0</LangVersion>
     <AssemblyName>PomoCat</AssemblyName>
     <RootNamespace>PomoCat</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>PomoCat</Product>
     <AssemblyTitle>PomoCat</AssemblyTitle>
     <Company>PomoCat</Company>

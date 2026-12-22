@@ -36,7 +36,7 @@ It builds the app, puts it in Applications and adds a Desktop shortcut.
 
 - **Open the timer:** double-click the cat, or click his face in the menu bar (Mac) or by the clock (Windows).
 - **Pet him:** move the pointer over him.
-- **Pick him up (Mac):** drag him anywhere. Let go near a wall or the top of the screen and he grabs on; anywhere else, he drops to the floor. If he's angry, celebrating or asleep, he always drops.
+- **Pick him up:** drag him anywhere. Let go near a wall or the top of the screen and he grabs on; anywhere else, he drops to the floor. If he's angry, celebrating or asleep, he always drops.
 - **Sessions:** 25 minutes of focus, then a 5-minute break that starts by itself. Every 4th break is 15 minutes. Change the times in Settings.
 - **Cat size and display:** in Settings. If the cat is in the way, use **Hide Cat**.
 - **Distracting sites:** edit the list under **Sites**. `youtube.com` covers all of YouTube; `reddit.com/r/all` covers only that part of Reddit.

@@ -21,6 +21,8 @@ namespace PomoCat
         private double lastTick;
         private double? pointerLeft;
         private bool pointerOver, locked, gaming;
+        /// Where a press on him started, as opposed to something being dragged past.
+        private Point? pressedAt;
 
         private IntPtr memory, bitmap, previous, bits;
         private int[] pixels = new int[0];
@@ -74,7 +76,34 @@ namespace PomoCat
         }
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); CheckPointer(); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && Native.GetCursorPos(out var mouse)) pressedAt = new Point(mouse.X, mouse.Y);
+        }
+
+        // Windows keeps sending movement here until the button comes up, wherever the pointer goes.
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (pressedAt != null) Drag(); else CheckPointer();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { Drag(); Release(); }
+            base.OnMouseUp(e);
+            CheckPointer();
+        }
+
+        /// Something else took the mouse over, so the button coming up won't be reported here.
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (pressedAt == null || Capture) return;
+            Drag();
+            Release();
+        }
 
         protected override void Dispose(bool disposing)
         {
@@ -154,7 +183,7 @@ namespace PomoCat
         {
             frameTimer.Stop();
             if (Paused) return;
-            frameTimer.Interval = brain.IsFalling ? 10 : Math.Max(1, (int)Math.Ceiling(brain.TimeToNextFrame * 1000));
+            frameTimer.Interval = brain.MovesBetweenFrames ? 10 : Math.Max(1, (int)Math.Ceiling(brain.TimeToNextFrame * 1000));
             frameTimer.Start();
         }
 
@@ -163,6 +192,7 @@ namespace PomoCat
             lastTick = Now;
             if (Paused)
             {
+                Release();
                 frameTimer.Stop();
                 pointerTimer.Stop();
                 Hide();
@@ -220,8 +250,11 @@ namespace PomoCat
         private void CheckPointer()
         {
             if (Paused) return;
-            // Something being dragged past isn't petting.
-            if (((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8000) != 0 || !Native.GetCursorPos(out var mouse)) return;
+            // Being carried, or something being dragged past, isn't petting.
+            if (((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8000) != 0) return;
+            // The button is up. Usually `OnMouseUp` already said so, but it can get lost, e.g. when the computer sleeps.
+            if (pressedAt != null) { Drag(); Release(); }
+            if (!Native.GetCursorPos(out var mouse)) return;
             double x = (mouse.X - CatBounds.X) / (double)brain.Scale, y = (mouse.Y - CatBounds.Y) / (double)brain.Scale;
             var near = sprites.Pixels.IsVisible(brain.Anim, brain.Frame, x, y, brain.Flipped)
                 || brain.IsHovering && sprites.Pixels.IsInOutline(brain.Anim, x, y, brain.Flipped);
@@ -235,6 +268,29 @@ namespace PomoCat
                 if (pointerLeft == null) pointerLeft = Now;
                 else if (Now - pointerLeft > 0.15) SetPointerOver(false);
             }
+        }
+
+        /// A press becomes a drag once it has moved more than 4 pixels (at 100% scaling), so clicks still work.
+        private void Drag()
+        {
+            if (pressedAt == null || Paused || !Native.GetCursorPos(out var mouse)) return;
+            if (brain.IsHeld) Tell(b => b.Carry(mouse.X, -mouse.Y));
+            else
+            {
+                double x = mouse.X - pressedAt.Value.X, y = mouse.Y - pressedAt.Value.Y, far = 4 * Display.Scale;
+                if (x * x + y * y <= far * far) return;
+                Tell(b => b.PickUp(mouse.X, -mouse.Y));
+            }
+            Cursor.Current = Cursors.SizeAll;
+        }
+
+        /// The press ended, or can't be followed any longer.
+        private void Release()
+        {
+            pressedAt = null;
+            if (!brain.IsHeld) return;
+            Tell(b => b.LetGo());
+            Cursor.Current = Cursors.Default;
         }
 
         private void SetPointerOver(bool over)

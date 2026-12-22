@@ -81,6 +81,104 @@ namespace PomoCat
             Environment.ExitCode = failures == 0 ? 0 : 1;
         }
 
+        private static void Button(bool down) => mouse_event(down ? 2 : 4, 0, 0, 0, IntPtr.Zero);
+
+        /// Presses the real mouse on him and moves it in steps, so his window has to follow it.
+        private static async Task Carry(int x, int y)
+        {
+            var box = app.Cat.CatBounds;
+            int fromX = box.X + box.Width / 2, fromY = box.Y + box.Height * 6 / 10;
+            SetCursorPos(fromX, fromY);
+            await Task.Delay(80);
+            Button(true);
+            await Task.Delay(40);
+            for (var i = 1; i <= 15; i++)
+            {
+                SetCursorPos(fromX + (x - fromX) * i / 15, fromY + (y - fromY) * i / 15);
+                await Task.Delay(15);
+            }
+            await Task.Delay(250);
+        }
+
+        /// What he does after being put down, until he's doing `end`.
+        private static async Task<string> Put(Anim end)
+        {
+            var seen = new System.Collections.Generic.List<Anim>();
+            Button(false);
+            await Until(() =>
+            {
+                var now = app.Cat.Brain.Anim;
+                if (!app.Cat.Brain.IsHeld && (seen.Count == 0 || seen[seen.Count - 1] != now)) seen.Add(now);
+                return now == end;
+            }, 5);
+            return string.Join(" ", seen);
+        }
+
+        private static async Task Dragging()
+        {
+            var work = app.Cat.Display.Work;
+            var brain = app.Cat.Brain;
+            void Hanging(string what)
+            {
+                Native.GetCursorPos(out var m);
+                var b = app.Cat.CatBounds;
+                Check(brain.IsHeld && brain.Anim == Anim.Fall && m.X == b.X + 32 * brain.Scale && m.Y == b.Y + 22 * brain.Scale && WindowFromPoint(m) == app.Cat.Handle,
+                    $"drag: {what}");
+            }
+
+            Skip(Anim.Idle);
+            await Carry(work.Left + work.Width / 2, work.Top + work.Height / 2);
+            Hanging("hangs by the neck under the pointer");
+            Shot("held", Around(60));
+            await Task.Delay(600);
+            Hanging("doesn't fall while held");
+            var story = await Put(Anim.Walk);
+            Check(story == "Fall Land Walk" && app.Cat.CatBounds.Bottom == work.Bottom, "drag: dropped in the open: " + story);
+
+            foreach (var left in new[] { true, false })
+            {
+                Skip(Anim.Idle);
+                await Carry(left ? work.Left + 70 : work.Right - 70, work.Top + work.Height / 2);
+                story = await Put(Anim.Climb);
+                Check(story == "FloorToWall Climb" && (left ? app.Cat.CatBounds.Left == work.Left : app.Cat.CatBounds.Right == work.Right), $"drag: grabs the {(left ? "left" : "right")} wall: {story}");
+            }
+            await Task.Delay(300);
+            Shot("grabbed-wall", Around(60));
+            Skip(Anim.Climb);
+            await Carry(work.Left + work.Width / 3, work.Top + 60);
+            Hanging("picked up off the wall");
+            story = await Put(Anim.Hang);
+            Check(story == "WallToCeiling Hang" && app.Cat.CatBounds.Top == work.Top, "drag: grabs the top: " + story);
+
+            Skip(Anim.Idle);
+            app.Cat.Tell(c => c.SetAngry(true));
+            await Carry(work.Right - 70, work.Top + work.Height / 2);
+            Hanging("picked up while angry");
+            story = await Put(Anim.Angry);
+            Check(story == "Fall Land Angry", "drag: angry, so he doesn't grab: " + story);
+            app.Cat.Tell(c => c.SetAngry(false));
+
+            Skip(Anim.Idle);
+            await Carry(work.Left + work.Width / 2, work.Top + work.Height / 2);
+            app.Cat.SetHidden(true);
+            Check(!brain.IsHeld, "drag: hiding him lets go");
+            Button(false);
+            app.Cat.SetHidden(false);
+            Check(await Until(() => brain.Anim == Anim.Land, 5), "drag: and he drops back in");
+
+            Skip(Anim.Idle);
+            var still = app.Cat.CatBounds;
+            SetCursorPos(still.X + still.Width / 2, still.Y + still.Height * 6 / 10);
+            await Task.Delay(80);
+            Button(true);
+            SetCursorPos(still.X + still.Width / 2 + 3, still.Y + still.Height * 6 / 10);
+            await Task.Delay(80);
+            Check(!brain.IsHeld, "drag: a wobbly click isn't a drag");
+            Button(false);
+            await Task.Delay(700); // so the next press isn't half of a double-click
+            Check(!app.Panel.Visible, "drag: a single click does nothing");
+        }
+
         private static async Task Script(Settings settings)
         {
             foreach (var d in Native.Displays()) Log($"display {d.Id} {d.Bounds} work {d.Work} scale {d.Scale}");
@@ -117,6 +215,9 @@ namespace PomoCat
                 Check(await Until(() => !app.Cat.Brain.IsHovering, 2), $"{place}: pointer away ends it");
             }
             Check(Native.GetForegroundWindow() == front, "never took the keyboard");
+
+            await Dragging();
+            Check(Native.GetForegroundWindow() == front, "dragging never took the keyboard");
 
             Skip(Anim.Idle);
             box = app.Cat.CatBounds;
