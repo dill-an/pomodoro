@@ -1,0 +1,369 @@
+{
+ "image": "cat_sheet.png",
+ "image2x": "cat_sheet_2x.png",
+ "cell": [
+  64,
+  64
+ ],
+ "columns": 21,
+ "rows": 14,
+ "notes": [
+  "Native art faces right / uses the right wall. Mirror horizontally for left.",
+  "Cells are flush with their edge: cell bottom = floor, cell right = wall, cell top = ceiling.",
+  "loopFrom: play frames 0..loopFrom-1 once, then loop from loopFrom to the end.",
+  "movePerFrame is in 1x sprite pixels; multiply by display scale. It matches the paws, so they do not slide."
+ ],
+ "animations": {
+  "idle": {
+   "row": 0,
+   "frames": 8,
+   "durationsMs": [
+    260,
+    200,
+    260,
+    70,
+    110,
+    200,
+    200,
+    200
+   ],
+   "loop": true,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "floor",
+   "note": "Sits, blinks, flicks tail"
+  },
+  "walk": {
+   "row": 1,
+   "frames": 8,
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true,
+   "loopFrom": 0,
+   "movePerFrame": [
+    2,
+    0
+   ],
+   "next": null,
+   "edge": "floor",
+   "note": "Faces right. Flip for left"
+  },
+  "hover": {
+   "row": 2,
+   "frames": 21,
+   "durationsMs": [
+    80,
+    120,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    200,
+    220,
+    160,
+    220,
+    220,
+    260,
+    220,
+    90,
+    220
+   ],
+   "loop": true,
+   "loopFrom": 12,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "floor",
+   "note": "Stops, looks at you, curls one ear, smiles. Hearts pop up once at the start"
+  },
+  "climb": {
+   "row": 3,
+   "frames": 8,
+   "durationsMs": [
+    110,
+    110,
+    110,
+    110,
+    110,
+    110,
+    110,
+    110
+   ],
+   "loop": true,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    -2
+   ],
+   "next": null,
+   "edge": "wall",
+   "note": "Right wall. Flip for left wall"
+  },
+  "hover_climb": {
+   "row": 4,
+   "frames": 18,
+   "durationsMs": [
+    80,
+    90,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    260,
+    200,
+    240,
+    280,
+    90,
+    240
+   ],
+   "loop": true,
+   "loopFrom": 12,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "wall",
+   "note": "Hover reaction while on the wall, with hearts"
+  },
+  "hang": {
+   "row": 5,
+   "frames": 8,
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true,
+   "loopFrom": 0,
+   "movePerFrame": [
+    2,
+    0
+   ],
+   "next": null,
+   "edge": "ceiling",
+   "note": "Paw over paw. Faces right. Flip for left"
+  },
+  "hover_hang": {
+   "row": 6,
+   "frames": 18,
+   "durationsMs": [
+    80,
+    90,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    105,
+    220,
+    200,
+    220,
+    240,
+    90,
+    220
+   ],
+   "loop": true,
+   "loopFrom": 12,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "ceiling",
+   "note": "Hover reaction while hanging, with hearts at his sides"
+  },
+  "floor_to_wall": {
+   "row": 7,
+   "frames": 6,
+   "durationsMs": [
+    80,
+    120,
+    90,
+    90,
+    90,
+    90
+   ],
+   "loop": false,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": "climb",
+   "edge": "floor+wall",
+   "note": "Cell sits in the bottom right corner"
+  },
+  "wall_to_ceiling": {
+   "row": 8,
+   "frames": 6,
+   "durationsMs": [
+    90,
+    110,
+    110,
+    110,
+    110,
+    90
+   ],
+   "loop": false,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": "hang (flipped)",
+   "edge": "wall+ceiling",
+   "note": "Cell sits in the top right corner"
+  },
+  "fall": {
+   "row": 9,
+   "frames": 2,
+   "durationsMs": [
+    90,
+    90
+   ],
+   "loop": true,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "air",
+   "note": "Loop while dropping; app moves the window down"
+  },
+  "land": {
+   "row": 10,
+   "frames": 4,
+   "durationsMs": [
+    110,
+    90,
+    110,
+    120
+   ],
+   "loop": false,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": "idle",
+   "edge": "floor",
+   "note": "Squash and recover"
+  },
+  "angry": {
+   "row": 11,
+   "frames": 10,
+   "durationsMs": [
+    90,
+    90,
+    120,
+    120,
+    120,
+    90,
+    90,
+    90,
+    90,
+    120
+   ],
+   "loop": true,
+   "loopFrom": 2,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "floor",
+   "note": "Ears back, puffed up, hisses"
+  },
+  "sleep": {
+   "row": 12,
+   "frames": 11,
+   "durationsMs": [
+    300,
+    300,
+    200,
+    320,
+    320,
+    320,
+    320,
+    320,
+    320,
+    320,
+    320
+   ],
+   "loop": true,
+   "loopFrom": 3,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": null,
+   "edge": "floor",
+   "note": "Break time. Nods off, then breathes with Zs"
+  },
+  "celebrate": {
+   "row": 13,
+   "frames": 13,
+   "durationsMs": [
+    120,
+    80,
+    90,
+    110,
+    80,
+    110,
+    80,
+    90,
+    110,
+    80,
+    110,
+    220,
+    350
+   ],
+   "loop": false,
+   "loopFrom": 0,
+   "movePerFrame": [
+    0,
+    0
+   ],
+   "next": "idle",
+   "edge": "floor",
+   "note": "Session finished. Two hops with confetti"
+  }
+ }
+}
