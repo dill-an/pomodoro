@@ -12,16 +12,23 @@ private final class CatView: NSView {
     var onPointer: () -> Void = {}
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// A click that started on him, as opposed to something being dragged past.
-    private(set) var isPressed = false
+    /// Called with where the button went down and where the pointer is now, in screen points.
+    var onDrag: (CGPoint, CGPoint) -> Void = { _, _ in }
+    var onRelease: () -> Void = {}
+    /// Where a press on him started, as opposed to something being dragged past.
+    var pressedAt: CGPoint?
+
     override func mouseDown(with event: NSEvent) {
-        isPressed = true
+        pressedAt = onScreen(event)
         if event.clickCount == 2 { onDoubleClick() }
     }
+    override func mouseDragged(with event: NSEvent) { if let pressedAt { onDrag(pressedAt, onScreen(event)) } }
     override func mouseUp(with event: NSEvent) {
-        isPressed = false
+        if let pressedAt { onDrag(pressedAt, onScreen(event)) }
+        onRelease()
         onPointer()
     }
+    private func onScreen(_ event: NSEvent) -> CGPoint { window?.convertPoint(toScreen: event.locationInWindow) ?? .zero }
     override func mouseMoved(with event: NSEvent) { onPointer() }
     override func mouseExited(with event: NSEvent) { onPointer() }
 
@@ -60,6 +67,7 @@ final class CatWindow: NSObject {
     private var pointerLeft: CFTimeInterval?
     #if POMO_DEBUG
     private var fakeMouse: CGPoint?
+    private var fakeButtons: Int?
     var pointerChecks = 0
     #endif
 
@@ -97,6 +105,8 @@ final class CatWindow: NSObject {
         panel.contentView = view
         view.onDoubleClick = { [weak self] in self?.onDoubleClick() }
         view.onPointer = { [weak self] in self?.pointerMoved() }
+        view.onDrag = { [weak self] in self?.dragged(from: $0, to: $1) }
+        view.onRelease = { [weak self] in self?.released() }
 
         observeSystem()
         setPaused(settings.catHidden, for: "hidden")
@@ -172,7 +182,7 @@ final class CatWindow: NSObject {
 
     private func scheduleNext() {
         guard pausedFor.isEmpty else { return stopTimers() }
-        if brain.isFalling {
+        if brain.movesBetweenFrames {
             frameTimer?.cancel()
             frameTimer = nil
             if fallLink == nil {
@@ -225,13 +235,17 @@ final class CatWindow: NSObject {
     private func pointerMoved() {
         guard pausedFor.isEmpty else { return }
         // While something is dragged, movement isn't reported, so stay out of its way.
-        if NSEvent.pressedMouseButtons != 0 {
-            if !view.isPressed { panel.ignoresMouseEvents = true }
+        if pressedButtons != 0 {
+            if view.pressedAt == nil { panel.ignoresMouseEvents = true }
             return
         }
-        var mouse = NSEvent.mouseLocation
+        // The button is up. Usually `mouseUp` already said so, but macOS can swallow it.
+        if view.pressedAt != nil {
+            if brain.isHeld { tell { $0.carry(to: pointer) } }
+            released()
+        }
+        let mouse = pointer
         #if POMO_DEBUG
-        if let fakeMouse { mouse = fakeMouse }
         pointerChecks += 1
         #endif
         watchMouse(frame.insetBy(dx: -250, dy: -250).contains(mouse))
@@ -248,6 +262,39 @@ final class CatWindow: NSObject {
             let now = CACurrentMediaTime()
             if let left = pointerLeft { if now - left > 0.15 { setPointerOver(false) } } else { pointerLeft = now }
         }
+    }
+
+    private var pointer: CGPoint {
+        #if POMO_DEBUG
+        if let fakeMouse { return fakeMouse }
+        #endif
+        return NSEvent.mouseLocation
+    }
+
+    private var pressedButtons: Int {
+        #if POMO_DEBUG
+        if let fakeButtons { return fakeButtons }
+        #endif
+        return NSEvent.pressedMouseButtons
+    }
+
+    /// A press becomes a drag once it has moved more than 4 points, so clicks still work.
+    private func dragged(from start: CGPoint, to mouse: CGPoint) {
+        if !brain.isHeld {
+            guard hypot(mouse.x - start.x, mouse.y - start.y) > 4 else { return }
+            tell { $0.pickUp(at: mouse) }
+        } else {
+            tell { $0.carry(to: mouse) }
+        }
+        NSCursor.closedHand.set()
+    }
+
+    /// The press ended, or can't be followed any longer.
+    private func released() {
+        view.pressedAt = nil
+        guard brain.isHeld else { return }
+        tell { $0.letGo() }
+        NSCursor.arrow.set()
     }
 
     private func setPointerOver(_ over: Bool) {
@@ -269,6 +316,7 @@ final class CatWindow: NSObject {
     // MARK: System
 
     private func setPaused(_ paused: Bool, for reason: String) {
+        if paused { released() }
         catchUp()
         if paused { pausedFor.insert(reason) } else { pausedFor.remove(reason) }
         scheduleNext()
@@ -282,6 +330,7 @@ final class CatWindow: NSObject {
         let system = DistributedNotificationCenter.default()
         on(.default, NSApplication.didChangeScreenParametersNotification) { $0.refreshDisplay() }
         on(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.refreshDisplay() }
+        on(workspace, NSWorkspace.willSleepNotification) { $0.released() }
         on(workspace, NSWorkspace.screensDidSleepNotification) { $0.setPaused(true, for: "display asleep") }
         on(workspace, NSWorkspace.screensDidWakeNotification) { $0.setPaused(false, for: "display asleep") }
         on(system, .init("com.apple.screenIsLocked")) { $0.setPaused(true, for: "locked") }
@@ -319,6 +368,22 @@ extension CatWindow {
         pointerMoved()
         return "hits: \(total) spots, \(visible) on the cat, \(wrong) wrong, slowest change \(Int(slowest * 1000)) ms"
     }
+
+    /// Sends his window the same events a real mouse would, at a point on the screen.
+    func mouse(_ kind: String, _ point: CGPoint, clicks: Int = 1) {
+        let type: NSEvent.EventType = ["down": .leftMouseDown, "drag": .leftMouseDragged, "up": .leftMouseUp][kind]!
+        fakeMouse = point
+        fakeButtons = kind == "up" ? 0 : 1
+        guard let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) else { return }
+        panel.sendEvent(event)
+    }
+
+    /// The button came up but nobody told the window.
+    func loseMouseUp() { fakeButtons = 0 }
+    func realMouse() { (fakeMouse, fakeButtons) = (nil, nil) }
+    var takesClicks: Bool { !panel.ignoresMouseEvents }
+    var followsPress: Bool { view.pressedAt != nil }
 
     /// Photographs only this app's own window, which needs no permission.
     func snapshot(to path: String) {

@@ -253,12 +253,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, TimerPanelOwner {
             let now = CACurrentMediaTime()
             print(String(format: "cpu %.2f%% over %.0f s, %d pointer checks", (used - cpuUsed) / (now - cpuTime) * 100, now - cpuTime, cat.pointerChecks))
             (cpuUsed, cpuTime, cat.pointerChecks) = (used, now, 0)
+        case "down", "drag", "up": // x y in screen points; "down" with no point presses his middle
+            let here = CGPoint(x: cat.frame.midX, y: cat.frame.minY + cat.frame.height * 0.45)
+            cat.mouse(first, words.count > 2 ? CGPoint(x: Double(words[1])!, y: Double(words[2])!) : here, clicks: words.count == 2 ? Int(argument)! : 1)
+        case "lose": cat.loseMouseUp()
+        case "real": cat.realMouse()
+        case "cursor":
+            func same(_ a: NSCursor?, _ b: NSCursor) -> Bool { a?.image.tiffRepresentation == b.image.tiffRepresentation }
+            print("cursor closedHand=\(same(NSCursor.currentSystem, .closedHand)) arrow=\(same(NSCursor.currentSystem, .arrow))")
         case "hits": print(cat.hitMap())
         case "quit": NSApp.terminate(nil)
         default: break
         }
         let b = cat.brain
-        print("anim=\(b.anim.rawValue) frame=\(b.frame) flipped=\(b.flipped) origin=\(b.origin) window=\(cat.frame) id=\(cat.windowNumber) phase=\(timer.phase) time=\(timer.text(at: Date())) active=\(NSApp.isActive) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
+        print("held=\(b.isHeld) clicks=\(cat.takesClicks) press=\(cat.followsPress) panel=\(panel.isOpen) anim=\(b.anim.rawValue) frame=\(b.frame) flipped=\(b.flipped) origin=\(b.origin) window=\(cat.frame) id=\(cat.windowNumber) phase=\(timer.phase) time=\(timer.text(at: Date())) active=\(NSApp.isActive) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
         fflush(stdout)
     }
     #endif

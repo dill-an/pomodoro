@@ -23,6 +23,26 @@ public struct CatBrain {
         mutating func next() -> UInt64 { base.next() }
     }
 
+    /// How he's picked up and how he catches an edge. Distances are in sprite pixels.
+    private enum Handling {
+        /// The back of his neck, from the top left of his cell.
+        static let scruff = CGPoint(x: 32, y: 22)
+        static let hangTime: TimeInterval = 0.06
+        static let reachTime: TimeInterval = 0.045
+        /// Lower than this, he drops to the floor instead of grabbing the wall.
+        static let lowestGrab: CGFloat = 20
+        static let slide: CGFloat = 7
+        /// Where to join the corner animations, past the part that's on the other surface.
+        static let wallFrame = 3
+        static let ceilingFrame = 4
+    }
+
+    /// In someone's hand. `offset` is how far he still is from hanging under the pointer.
+    private struct Hold { var pointer: CGPoint; let offset: CGPoint; var time: TimeInterval = 0 }
+
+    /// Catching a wall or the ceiling in midair, using the end of a corner animation.
+    private struct Grab { var from: CGPoint; let slide: CGFloat; let length: TimeInterval; var time: TimeInterval = 0 }
+
     private struct Paused { let anim: Anim; let frame: Int; let elapsed: TimeInterval }
 
     public let sheet: SpriteSheet
@@ -51,6 +71,10 @@ public struct CatBrain {
     private var pointerOver = false
     private var hoverOwed = false
     private var paused: Paused?
+    private var hold: Hold?
+    private var grab: Grab?
+    /// Just put down, so he gets going instead of sitting.
+    private var restless = false
     private var random: AnyRandom
 
     public init(sheet: SpriteSheet, scale: CGFloat, area: CGRect, tuning: Tuning = .init(),
@@ -66,6 +90,9 @@ public struct CatBrain {
 
     public var size: CGSize { CGSize(width: sheet.cell.width * scale, height: sheet.cell.height * scale) }
     public var isFalling: Bool { anim == .fall }
+    public var isHeld: Bool { hold != nil }
+    /// He's moving between frames, so draw him at every screen refresh.
+    public var movesBetweenFrames: Bool { isFalling || grab != nil }
     public var isHovering: Bool { [.hover, .hoverClimb, .hoverHang].contains(anim) }
     public var timeToNextFrame: TimeInterval { max(0, sheet[anim].durations[frame] - elapsed) }
 
@@ -106,6 +133,89 @@ public struct CatBrain {
         if over { startHoverIfPossible() } else if isHovering { endHover() }
     }
 
+    // MARK: Picking him up
+
+    /// Picks him up from wherever he is. `pointer` is in the same points as `area`.
+    public mutating func pickUp(at pointer: CGPoint) {
+        guard hold == nil else { return }
+        if anim == .celebrate { celebrationOwed = true } // he finishes it once he's put down
+        play(.fall)
+        hoverOwed = false
+        let place = hangingPlace(under: pointer)
+        hold = Hold(pointer: pointer, offset: CGPoint(x: origin.x - place.x, y: origin.y - place.y))
+    }
+
+    public mutating func carry(to pointer: CGPoint) {
+        hold?.pointer = pointer
+        followHand()
+    }
+
+    /// Near a wall or the ceiling he grabs it, unless a mood needs him on the floor. Otherwise he falls.
+    public mutating func letGo() {
+        guard hold != nil else { return }
+        hold = nil
+        fallSpeed = 0
+        restless = true
+        origin.x.round()
+        guard mood == nil else { return }
+
+        let reach = size.width / 2
+        let left = origin.x - leftX, right = rightX - origin.x, top = ceilingY - origin.y
+        let side = min(left, right)
+        let canGrabWall = side <= reach && origin.y - floorY > Handling.lowestGrab * scale
+        let canGrabCeiling = top <= reach
+        if canGrabWall, !canGrabCeiling || side <= top {
+            flipped = left < right
+            startGrab(.floorToWall, from: Handling.wallFrame, slide: Handling.slide * scale)
+        } else if canGrabCeiling {
+            // Face so that he ends up moving toward the farther side.
+            let headsLeft = left > right
+            flipped = sheet[.wallToCeiling].next?.flipped == true ? !headsLeft : headsLeft
+            startGrab(.wallToCeiling, from: Handling.ceilingFrame, slide: 0)
+        }
+    }
+
+    private mutating func startGrab(_ new: Anim, from first: Int, slide: CGFloat) {
+        let durations = sheet[new].durations
+        play(new)
+        frame = min(first, durations.count - 1)
+        grab = Grab(from: origin, slide: slide, length: durations[frame...].reduce(0, +))
+    }
+
+    private func hangingPlace(under pointer: CGPoint) -> CGPoint {
+        inArea(CGPoint(x: pointer.x - Handling.scruff.x * scale, y: pointer.y + Handling.scruff.y * scale - size.height))
+    }
+
+    private mutating func followHand() {
+        guard let hold else { return }
+        let place = hangingPlace(under: hold.pointer), left = 1 - Self.eased(hold.time / Handling.hangTime)
+        origin = inArea(CGPoint(x: place.x + hold.offset.x * left, y: place.y + hold.offset.y * left))
+    }
+
+    /// Reaches the edge first, then slides down as his weight catches.
+    private mutating func followGrab() {
+        guard let grab else { return }
+        let reached = Self.eased(grab.time / Handling.reachTime)
+        var place = grab.from
+        if anim == .floorToWall {
+            place.x += ((flipped ? leftX : rightX) - place.x) * reached
+            place.y -= grab.slide * Self.eased((grab.time - Handling.reachTime) / max(grab.length - Handling.reachTime, 0.001))
+        } else {
+            place.y += (ceilingY - place.y) * reached
+        }
+        origin = inArea(place)
+    }
+
+    /// Fast at first, then settling. 0 to 1.
+    private static func eased(_ t: Double) -> CGFloat {
+        let left = 1 - min(max(t, 0), 1)
+        return 1 - left * left
+    }
+
+    private func inArea(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: min(max(point.x, leftX), rightX), y: min(max(point.y, floorY), ceilingY))
+    }
+
     // MARK: Surroundings
 
     /// The same display changed shape, e.g. the Dock moved.
@@ -118,7 +228,9 @@ public struct CatBrain {
     /// Grows or shrinks around his middle, staying on whatever he's holding on to.
     public mutating func setScale(_ new: CGFloat) {
         guard new != scale else { return }
-        origin.x += sheet.cell.width * (scale - new) / 2
+        let shift = sheet.cell.width * (scale - new) / 2
+        origin.x += shift
+        grab?.from.x += shift
         if anim == .fall { origin.y += sheet.cell.height * (scale - new) / 2 }
         scale = new
         origin.x.round()
@@ -126,6 +238,9 @@ public struct CatBrain {
     }
 
     private mutating func fitIntoArea() {
+        // In someone's hand or grabbing in midair, he isn't on the surface his animation suggests.
+        if hold != nil { return followHand() }
+        if grab != nil { return followGrab() }
         origin.x = min(max(origin.x, leftX), rightX)
         switch anim {
         case .climb, .hoverClimb, .wallToCeiling, .floorToWall:
@@ -140,9 +255,10 @@ public struct CatBrain {
         }
     }
 
-    /// He arrives on a display from the top.
+    /// He arrives on a display from the top, unless he's being carried there.
     public mutating func dropIn(to new: CGRect) {
         area = new
+        if hold != nil { return followHand() }
         origin = CGPoint(x: (leftX + (rightX - leftX) * CGFloat.random(in: 0.2...0.8, using: &random)).rounded(), y: ceilingY)
         flipped = Bool.random(using: &random)
         startFall()
@@ -158,7 +274,13 @@ public struct CatBrain {
             elapsed += step
             left -= step
             activityLeft -= isHovering ? 0 : step
-            if anim == .fall, dropped(by: step) { continue }
+            if hold != nil {
+                hold?.time += step
+                followHand()
+            } else if grab != nil {
+                grab?.time += step
+                followGrab()
+            } else if anim == .fall, dropped(by: step) { continue }
             if timeToNextFrame <= 1e-6 { nextFrame() }
         }
     }
@@ -184,8 +306,15 @@ public struct CatBrain {
             if a.loop {
                 frame = a.loopFrom
             } else {
+                if grab != nil {
+                    grab?.time = .infinity
+                    followGrab() // exactly on the edge
+                }
+                let next = a.next?.anim ?? .idle
                 if a.next?.flipped == true { flipped.toggle() }
-                begin(a.next?.anim ?? .idle)
+                if next == .idle, restless { flipped = Bool.random(using: &random) }
+                begin(next == .idle && restless ? .walk : next)
+                restless = false
             }
         }
         reachEdges()
@@ -253,6 +382,7 @@ public struct CatBrain {
         frame = 0
         elapsed = 0
         paused = nil
+        grab = nil
     }
 
     private mutating func startFall() {
@@ -264,10 +394,14 @@ public struct CatBrain {
 
     // MARK: Moods
 
-    /// Angry beats celebrate beats sleep. All three happen on the floor, so he falls and lands first.
+    /// Angry beats celebrate beats sleep.
+    private var mood: Anim? {
+        wantsAngry || angryPassOwed ? .angry : celebrationOwed || anim == .celebrate ? .celebrate : wantsSleep ? .sleep : nil
+    }
+
+    /// Moods happen on the floor, so he falls and lands first. While he's held they wait.
     private mutating func settle() {
         if anim == .fall || anim == .land { return }
-        let mood: Anim? = wantsAngry || angryPassOwed ? .angry : celebrationOwed || anim == .celebrate ? .celebrate : wantsSleep ? .sleep : nil
 
         guard let mood else {
             if anim == .angry || anim == .sleep || (isHovering && paused?.anim == .sleep) { begin(.idle) }
@@ -278,6 +412,8 @@ public struct CatBrain {
         if mood == .sleep && isHovering && paused?.anim == .sleep { return }
         switch anim {
         case .climb, .hoverClimb, .wallToCeiling, .hang, .hoverHang:
+            startFall()
+        case .floorToWall where grab != nil: // in midair, not on the floor
             startFall()
         default:
             if mood == .celebrate { celebrationOwed = false }
