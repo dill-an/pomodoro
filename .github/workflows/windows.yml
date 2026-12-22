@@ -37,3 +37,8 @@ jobs:
           path: |
             build/PomoCat-Windows.zip
             build/shots/*
+      - name: Show the screenshots in the log
+        if: always()
+        shell: bash
+        run: |
+          for f in build/shots/*.png build/PomoCat-Windows.zip; do echo "FILE-BEGIN $(basename "$f")"; base64 -w 4000 "$f"; echo "FILE-END"; done

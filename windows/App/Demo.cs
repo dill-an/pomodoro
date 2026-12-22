@@ -29,7 +29,7 @@ namespace PomoCat
             var r = part ?? Screen.PrimaryScreen.Bounds;
             using (var b = new Bitmap(r.Width, r.Height))
             {
-                using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size, CopyPixelOperation.SourceCopy);
                 b.Save(Path.Combine(folder, $"{++shots:00}-{name}.png"));
             }
         }
